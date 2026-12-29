@@ -274,6 +274,7 @@ void ApState::writeTalkatooKingdom(int bit,
     // bracket and retry on torn reads.
     const auto seq0 = pool.seq.load(std::memory_order_relaxed);
     pool.seq.store(seq0 + 1, std::memory_order_release);  // even -> odd (writing)
+    std::atomic_thread_fence(std::memory_order_acq_rel);
     const std::size_t capped = (count < TalkatooKingdomPool::kMaxMoons)
         ? count : TalkatooKingdomPool::kMaxMoons;
     for (std::size_t i = 0; i < capped; ++i) {
@@ -302,6 +303,7 @@ void ApState::clearTalkatoo() {
     for (auto& pool : talkatoo_pools) {
         const auto seq0 = pool.seq.load(std::memory_order_relaxed);
         pool.seq.store(seq0 + 1, std::memory_order_release);
+        std::atomic_thread_fence(std::memory_order_acq_rel);
         pool.moon_count = 0;
         // No need to wipe the name buffers — moon_count=0 makes them
         // unreachable, and a future writeTalkatooKingdom() overwrites in
@@ -369,6 +371,7 @@ std::size_t ApState::snapshotTalkatooKingdom(
             std::memcpy(out_moons[i], pool.moons[i], kCheckFieldCap);
             out_moons[i][kCheckFieldCap - 1] = '\0';
         }
+        std::atomic_thread_fence(std::memory_order_acquire);
         const auto s2 = pool.seq.load(std::memory_order_acquire);
         if (s1 == s2) return n;
         // Torn read — writer interleaved. Try again.
